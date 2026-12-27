@@ -1,0 +1,120 @@
+
+name: QueueShare CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and Test QueueShare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Verify Docker installation
+        run: |
+          docker --version
+          docker compose version
+
+      - name: Verify required project files
+        run: |
+          test -f Dockerfile
+          test -f docker-compose.yml
+          test -f index.html
+          test -f styles.css
+          test -f app.js
+          test -f local-auth.js
+          echo "Required files verified"
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check local-auth.js
+          echo "JavaScript syntax checks passed"
+
+      - name: Build Docker image
+        run: docker compose build
+
+      - name: Verify Docker image
+        run: |
+          docker image inspect queueshare:v1 > /dev/null
+          docker images queueshare
+
+      - name: Start application container
+        run: docker compose up -d --no-build
+
+      - name: Verify container status
+        run: |
+          docker compose ps
+          CONTAINER_ID=$(docker compose ps -q queueshare)
+          test -n "$CONTAINER_ID"
+          test "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_ID")" = "true"
+
+      - name: Validate Nginx configuration
+        run: docker compose exec -T queueshare nginx -t
+
+      - name: Wait for application readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://localhost:8081/ > /dev/null; then
+              echo "Application is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Application failed to start"
+          exit 1
+
+      - name: Verify application HTTP response
+        run: |
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" http://localhost:8081/)
+          echo "HTTP Status: $STATUS"
+          test "$STATUS" = "200"
+
+      - name: Test static application files
+        run: |
+          for FILE in index.html styles.css app.js local-auth.js; do
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "http://localhost:8081/$FILE")
+            echo "$FILE : HTTP $STATUS"
+            test "$STATUS" = "200"
+          done
+
+      - name: Verify application file integrity
+        run: |
+          for FILE in index.html styles.css app.js local-auth.js; do
+            curl -fsS "http://localhost:8081/$FILE" -o "/tmp/$FILE"
+            cmp "$FILE" "/tmp/$FILE"
+            echo "$FILE content verified"
+          done
+
+      - name: Display container logs
+        if: always()
+        run: docker compose logs --tail=50
+
+      - name: Cleanup test environment
+        if: always()
+        run: docker compose down --remove-orphans
