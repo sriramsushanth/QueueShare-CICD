@@ -1,0 +1,418 @@
+
+name: QueueShare CD
+
+on:
+  workflow_run:
+    workflows: ["QueueShare CI"]
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: queueshare-production
+  cancel-in-progress: false
+
+jobs:
+
+  deploy:
+    name: Build, Publish and Deploy QueueShare
+
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+
+    steps:
+
+      # ==========================================
+      # STAGE 1: SOURCE CODE VERIFICATION
+      # ==========================================
+
+      - name: Checkout successfully tested source code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Verify tested commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$IMAGE_TAG"
+          echo "Successfully verified tested commit"
+
+      - name: Configure production image name
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "IMAGE_NAME=ghcr.io/$OWNER/queueshare" >> "$GITHUB_ENV"
+
+      - name: Verify Docker installation
+        run: |
+          docker --version
+          docker compose version
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      # ==========================================
+      # STAGE 2: BUILD PRODUCTION IMAGE
+      # ==========================================
+
+      - name: Build production Docker image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=$IMAGE_TAG" \
+            -t "$IMAGE_NAME:$IMAGE_TAG" .
+
+      - name: Verify production Docker image
+        run: |
+          docker image inspect "$IMAGE_NAME:$IMAGE_TAG"
+          docker images "$IMAGE_NAME"
+
+      - name: Test production image before publishing
+        run: |
+          docker run -d \
+            --name queueshare-cd-test \
+            -p 127.0.0.1:8082:80 \
+            "$IMAGE_NAME:$IMAGE_TAG"
+
+          READY=false
+
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 \
+              http://localhost:8082/ > /dev/null; then
+              READY=true
+              break
+            fi
+            sleep 2
+          done
+
+          test "$READY" = "true"
+
+          docker exec queueshare-cd-test nginx -t
+
+          for FILE in index.html styles.css app.js local-auth.js; do
+            curl -fsS \
+              "http://localhost:8082/$FILE" \
+              -o "/tmp/$FILE"
+
+            cmp "$FILE" "/tmp/$FILE"
+
+            echo "$FILE verified successfully"
+          done
+
+      - name: Cleanup temporary test container
+        if: always()
+        run: docker rm -f queueshare-cd-test || true
+
+      # ==========================================
+      # STAGE 3: CONTAINER REGISTRY
+      # ==========================================
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push production Docker image
+        run: |
+          docker push "$IMAGE_NAME:$IMAGE_TAG"
+
+      - name: Verify published image
+        run: |
+          docker manifest inspect "$IMAGE_NAME:$IMAGE_TAG"
+
+      # ==========================================
+      # STAGE 4: AWS SSH CONNECTIVITY
+      # ==========================================
+
+      - name: Validate deployment secrets
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+
+          echo "Deployment secrets are available"
+
+      - name: Configure secure SSH connection
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          cat > ~/.ssh/config <<EOF
+          Host queueshare-server
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 15
+            BatchMode yes
+          EOF
+
+          chmod 600 ~/.ssh/config
+
+      - name: Verify SSH port connectivity
+        run: |
+          timeout 15 bash -c 'echo > /dev/tcp/$1/22' _ "$SSH_HOST"
+          echo "SSH port 22 is reachable"
+
+      - name: Verify AWS SSH authentication
+        run: |
+          ssh queueshare-server \
+            'echo "SSH connection successful"; whoami; hostname'
+
+      - name: Verify cloud server operating system
+        run: |
+          ssh queueshare-server 'cat /etc/os-release'
+
+      - name: Verify server Docker installation
+        run: |
+          ssh queueshare-server \
+            'docker --version && docker info > /dev/null'
+
+      - name: Verify server resources
+        run: |
+          ssh queueshare-server '
+            set -e
+            free -h
+            df -h
+            uptime
+
+            DOCKER_ROOT=$(docker info --format "{{.DockerRootDir}}")
+            AVAILABLE=$(df -Pk "$DOCKER_ROOT" | awk "NR==2 {print \$4}")
+
+            if [ "$AVAILABLE" -lt 1048576 ]; then
+              echo "Insufficient disk space"
+              exit 1
+            fi
+
+            echo "Server disk space check passed"
+          '
+
+      # ==========================================
+      # STAGE 5: PRODUCTION DEPLOYMENT
+      # ==========================================
+
+      - name: Authenticate server with GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | \
+            ssh queueshare-server \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+
+      - name: Deploy production image with rollback
+        run: |
+          ssh queueshare-server \
+            bash -s -- "$IMAGE_NAME:$IMAGE_TAG" <<'REMOTE'
+
+          set -Eeuo pipefail
+
+          NEW_IMAGE="$1"
+          CONTAINER="queueshare-container"
+          BACKUP="queueshare-previous"
+          PORT="8081"
+
+          echo "Pulling production image"
+          docker pull "$NEW_IMAGE"
+
+          docker image inspect "$NEW_IMAGE" > /dev/null
+
+          # Do not overwrite an unresolved previous deployment.
+          if docker container inspect "$BACKUP" > /dev/null 2>&1; then
+            echo "Previous backup container exists. Inspect it first."
+            exit 1
+          fi
+
+          OLD_MOVED=false
+          NEW_CREATED=false
+
+          rollback() {
+            RESULT=$?
+            trap - ERR
+            set +e
+
+            echo "Deployment failed. Starting rollback."
+
+            if [ "$NEW_CREATED" = "true" ]; then
+              docker logs --tail=50 "$CONTAINER"
+              docker rm -f "$CONTAINER"
+            fi
+
+            if [ "$OLD_MOVED" = "true" ]; then
+              docker rename "$BACKUP" "$CONTAINER"
+              docker start "$CONTAINER"
+
+              echo "Previous container restored"
+            else
+              echo "No previous container available"
+            fi
+
+            exit "$RESULT"
+          }
+
+          trap rollback ERR
+
+          # Preserve the existing container.
+          if docker container inspect "$CONTAINER" > /dev/null 2>&1; then
+            docker rename "$CONTAINER" "$BACKUP"
+            OLD_MOVED=true
+            docker stop "$BACKUP"
+          fi
+
+          echo "Creating production container"
+
+          docker create \
+            --name "$CONTAINER" \
+            --restart unless-stopped \
+            -p "$PORT:80" \
+            "$NEW_IMAGE"
+
+          NEW_CREATED=true
+
+          docker start "$CONTAINER"
+
+          echo "Waiting for application readiness"
+
+          READY=false
+
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 \
+              "http://localhost:$PORT/" > /dev/null; then
+              READY=true
+              break
+            fi
+            sleep 2
+          done
+
+          test "$READY" = "true"
+
+          echo "Checking container status"
+
+          test "$(docker inspect \
+            -f '{{.State.Running}}' "$CONTAINER")" = "true"
+
+          echo "Checking deployed image"
+
+          EXPECTED_ID=$(docker image inspect \
+            -f '{{.Id}}' "$NEW_IMAGE")
+
+          ACTUAL_ID=$(docker inspect \
+            -f '{{.Image}}' "$CONTAINER")
+
+          test "$EXPECTED_ID" = "$ACTUAL_ID"
+
+          echo "Checking Nginx configuration"
+
+          docker exec "$CONTAINER" nginx -t
+
+          echo "Checking HTTP response"
+
+          STATUS=$(curl -sS -o /dev/null \
+            -w "%{http_code}" \
+            "http://localhost:$PORT/")
+
+          test "$STATUS" = "200"
+
+          echo "Checking static application files"
+
+          for FILE in index.html styles.css app.js local-auth.js; do
+
+            STATUS=$(curl -sS -o /dev/null \
+              -w "%{http_code}" \
+              "http://localhost:$PORT/$FILE")
+
+            echo "$FILE : HTTP $STATUS"
+
+            test "$STATUS" = "200"
+
+          done
+
+          echo "Checking restart policy"
+
+          test "$(docker inspect \
+            -f '{{.HostConfig.RestartPolicy.Name}}' \
+            "$CONTAINER")" = "unless-stopped"
+
+          echo "All production smoke tests passed"
+
+          trap - ERR
+
+          if [ "$OLD_MOVED" = "true" ]; then
+            docker rm "$BACKUP"
+          fi
+
+          docker ps --filter "name=$CONTAINER"
+
+          echo "Deployment completed successfully"
+
+          REMOTE
+
+      # ==========================================
+      # STAGE 6: FINAL VERIFICATION
+      # ==========================================
+
+      - name: Verify final production availability
+        run: |
+          ssh queueshare-server \
+            'curl -fsS --max-time 10 http://localhost:8081/ > /dev/null'
+
+          echo "Production application is available on the server"
+
+      - name: Display production container logs
+        if: always()
+        run: |
+          if [ -f ~/.ssh/config ]; then
+            ssh queueshare-server \
+              'docker logs --tail=30 queueshare-container' || true
+          fi
+
+      - name: Display deployment summary
+        if: success()
+        run: |
+          echo "## QueueShare Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: $IMAGE_NAME:$IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Container: queueshare-container" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Application port: 8081" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Production smoke tests: Passed" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup deployment credentials
+        if: always()
+        run: |
+          if [ -f ~/.ssh/config ]; then
+            ssh queueshare-server \
+              'docker logout ghcr.io' || true
+          fi
+
+          rm -f ~/.ssh/deploy_key
+          rm -f ~/.ssh/config
+          rm -f ~/.ssh/known_hosts
