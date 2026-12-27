@@ -1,0 +1,9 @@
+services:
+  queueshare:
+    build: .
+    image: queueshare:v1
+    container_name: queueshare-container
+    ports:
+      - "8081:80"
+    restart: unless-stopped
+

@@ -1,0 +1,13 @@
+services:
+  queueshare:
+    build: .
+    image: queueshare:v2
+    container_name: queueshare-dev
+    ports:
+      - "8082:80"
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./styles.css:/usr/share/nginx/html/styles.css:ro
+      - ./app.js:/usr/share/nginx/html/app.js:ro
+      - ./local-auth.js:/usr/share/nginx/html/local-auth.js:ro
+    restart: unless-stopped

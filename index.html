@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QueueShare — Smart Public Service Queues</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <section class="auth-screen" id="authScreen" aria-label="QueueShare account access">
+    <div class="auth-brand"><span class="brand-mark"><span></span><span></span><span></span></span><span>Queue<span class="brand-light">Share</span></span></div>
+    <div class="auth-card">
+      <div class="auth-kicker">YOUR TIME MATTERS</div>
+      <h1 id="authTitle">Welcome back</h1>
+      <p class="auth-subtitle" id="authSubtitle">Sign in to manage your QueueShare tokens.</p>
+      <form id="authForm" novalidate>
+        <label id="authNameWrap" class="auth-field is-hidden">Full name<input id="authName" type="text" autocomplete="name" placeholder="Enter your full name" maxlength="60"></label>
+        <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <label class="auth-field">Password<span class="password-wrap"><input id="authPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required minlength="6"><button type="button" class="password-toggle" id="togglePassword">Show</button></span></label>
+        <div class="auth-options"><label class="remember-option"><input id="rememberMe" type="checkbox" checked> Remember me</label><button type="button" class="auth-link" id="forgotPassword">Forgot password?</button></div>
+        <button class="auth-submit" id="authSubmit" type="submit">Sign in <span>→</span></button>
+      </form>
+      <p class="auth-switch" id="authSwitchText">New to QueueShare? <button type="button" id="switchAuthMode">Create an account</button></p>
+      <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+      <p class="auth-footnote">Secure account access for your public service journey.</p>
+    </div>
+  </section>
+
+  <div class="app-shell" id="appShell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="QueueShare home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>Queue<span class="brand-light">Share</span></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="side-nav">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span> Overview</button>
+        <button class="nav-item" data-page="mytokens"><span class="nav-icon">▤</span> My tokens <span class="nav-badge" id="tokenBadge">0</span></button>
+        <button class="nav-item" data-page="offices"><span class="nav-icon">⌖</span> Find an office</button>
+        <button class="nav-item" data-page="alerts"><span class="nav-icon">♧</span> Notifications <span class="nav-dot"></span></button>
+      </nav>
+      <div class="side-label side-label-spaced">ACCOUNT</div>
+      <nav class="side-nav">
+        <button class="nav-item" data-page="profile"><span class="nav-icon">◉</span> My profile</button>
+        <button class="nav-item" data-page="staff"><span class="nav-icon">⚙</span> Staff portal</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="help-card">
+          <div class="help-icon">✦</div>
+          <strong>Need a little help?</strong>
+          <p>We're here to make public services easier.</p>
+          <button id="helpBtn">Visit help center <span>↗</span></button>
+        </div>
+        <div class="user-mini">
+          <div class="avatar">P</div>
+          <div><strong id="sideUser">Pooja</strong><small>Citizen account</small></div>
+          <span class="more">···</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark"><span></span><span></span><span></span></span> QueueShare</div>
+        <div class="breadcrumbs"><span>Workspace</span><span class="crumb-sep">/</span><strong id="crumbTitle">Overview</strong></div>
+        <div class="top-actions">
+          <button class="icon-button" id="topAlerts" aria-label="Notifications">♧<i></i></button>
+          <div class="top-user"><div class="avatar small">P</div><span id="topUser">Pooja</span><span class="chevron">⌄</span></div><button class="logout-btn" id="logoutBtn" type="button">Log out</button>
+        </div>
+      </header>
+
+      <section class="page active" id="overviewPage">
+        <div class="welcome-row">
+          <div><div class="eyebrow">SATURDAY, OCTOBER 31, 2026</div><h1>Good evening, <span id="welcomeName">Pooja</span> <span class="wave">✦</span></h1><p class="subheading">Your public services, without the long wait.</p></div>
+          <button class="primary-btn" id="findOfficeBtn"><span>＋</span> Get a token</button>
+        </div>
+        <div class="hero-card">
+          <div class="hero-content">
+            <div class="hero-pill"><span class="pulse"></span> SMART QUEUE ASSISTANT</div>
+            <h2>Less waiting.<br><em>More living.</em></h2>
+            <p>Find a quieter public office, book your digital token, and stay updated on your turn — all in one place.</p>
+            <button class="hero-btn" id="exploreBtn">Find the best office <span>→</span></button>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
+            <div class="art-clock"><div class="clock-face"><span class="clock-hand"></span><span class="clock-hand hand-two"></span><span class="clock-center"></span></div></div>
+            <div class="art-ticket"><div class="ticket-top">YOUR DIGITAL TOKEN</div><div class="ticket-number">Q<span>128</span></div><div class="ticket-line"></div><div class="ticket-bottom"><span>QueueShare</span><span>✓</span></div></div>
+            <div class="art-spark spark-one">✦</div><div class="art-spark spark-two">✧</div>
+          </div>
+          <div class="hero-foot"><span>✦</span> Your time matters. We help you make the most of it.</div>
+        </div>
+
+        <div class="section-heading"><div><h2>Your queue snapshot</h2><p>A quick look at your service activity</p></div><button class="text-btn" data-goto="mytokens">View all tokens <span>→</span></button></div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-top"><span class="stat-icon lavender">▤</span><span class="stat-caption">ALL TIME</span></div><div class="stat-number" id="totalTokens">0</div><div class="stat-label">Tokens generated</div><div class="stat-foot"><span class="stat-green">●</span> Your queue history</div></div>
+          <div class="stat-card"><div class="stat-top"><span class="stat-icon mint">◷</span><span class="stat-caption">ESTIMATED</span></div><div class="stat-number" id="savedTime">0 <small>min</small></div><div class="stat-label">Potential time saved</div><div class="stat-foot">By choosing quieter offices</div></div>
+          <div class="stat-card"><div class="stat-top"><span class="stat-icon peach">✓</span><span class="stat-caption">COMPLETED</span></div><div class="stat-number" id="completedTokens">0</div><div class="stat-label">Services completed</div><div class="stat-foot">Nicely done!</div></div>
+        </div>
+
+        <div class="section-heading office-heading"><div><h2>Recommended for you</h2><p>Based on current queue levels near you</p></div><button class="text-btn" data-goto="offices">See all offices <span>→</span></button></div>
+        <div class="recommend-card" id="recommendCard"></div>
+      </section>
+
+      <section class="page" id="mytokensPage">
+        <div class="page-title-row"><div><div class="eyebrow">YOUR ACTIVITY</div><h1>My tokens</h1><p class="subheading">Keep track of your bookings and service visits.</p></div><button class="primary-btn" id="newTokenBtn">＋ New token</button></div>
+        <div class="filter-row"><button class="filter-chip active" data-filter="all">All tokens</button><button class="filter-chip" data-filter="active">Active</button><button class="filter-chip" data-filter="completed">Completed</button></div>
+        <div class="token-list" id="tokenList"></div>
+      </section>
+
+      <section class="page" id="officesPage">
+        <div class="page-title-row"><div><div class="eyebrow">NEARBY SERVICES</div><h1>Find an office</h1><p class="subheading">Choose a service center with a queue that works for you.</p></div></div>
+        <div class="search-row"><span>⌕</span><input id="officeSearch" placeholder="Search offices, areas or services..." /><button class="search-filter" id="sortBtn">↕ <span>Shortest wait</span></button></div>
+        <div class="crowd-legend"><span><i class="green"></i> Low crowd</span><span><i class="yellow"></i> Moderate</span><span><i class="red"></i> Busy</span><small>Queue estimates are demo data</small></div>
+        <div class="office-grid" id="officeGrid"></div>
+      </section>
+
+      <section class="page" id="alertsPage">
+        <div class="page-title-row"><div><div class="eyebrow">UPDATES</div><h1>Notifications</h1><p class="subheading">Important updates about your tokens and services.</p></div><button class="text-btn" id="clearAlerts">Mark all as read</button></div>
+        <div class="notification-list" id="notificationList"></div>
+      </section>
+
+      <section class="page" id="profilePage">
+        <div class="page-title-row"><div><div class="eyebrow">ACCOUNT SETTINGS</div><h1>My profile</h1><p class="subheading">Manage your personal details.</p></div></div>
+        <div class="profile-layout"><div class="profile-card"><div class="profile-cover"></div><div class="profile-avatar" id="profileInitial">P</div><h2 id="profileName">Pooja</h2><p id="profileEmail">pooja@example.com</p><span class="verified-tag">✓ Citizen account</span></div>
+          <form class="profile-form" id="profileForm"><h2>Personal information</h2><p>Keep your details up to date for a smoother experience.</p><label>Full name<input id="nameInput" required maxlength="60" /></label><label>Email address<input id="emailInput" type="email" required /></label><label>Phone number<input id="phoneInput" type="tel" maxlength="10" placeholder="Add your 10-digit number" /></label><button class="primary-btn" type="submit">Save changes</button><span class="form-message" id="profileMessage"></span></form></div>
+      </section>
+
+      <section class="page" id="staffPage">
+        <div class="page-title-row"><div><div class="eyebrow">DEMO OPERATIONS</div><h1>Staff portal</h1><p class="subheading">Manage the sample queue at a service center.</p></div><span class="demo-tag">DEMO MODE</span></div>
+        <div class="staff-panel"><div class="staff-header"><div><span class="office-icon">⌂</span><h2>MeeSeva Center — Hanamkonda</h2><p>Citizen services · Counter 02</p></div><div class="serving-badge">Now serving <strong id="servingNow">Q120</strong></div></div><div class="staff-queue"><div><span>WAITING</span><strong id="staffWaiting">6</strong></div><div><span>COMPLETED TODAY</span><strong id="staffCompleted">8</strong></div><div><span>AVG. SERVICE TIME</span><strong>7 <small>min</small></strong></div></div><div class="staff-actions"><button class="secondary-btn" id="callNext">Call next token</button><button class="primary-btn" id="completeCurrent">Complete current</button><button class="soft-btn" id="resetQueue">Reset demo queue</button></div><p class="staff-note" id="staffNote">Use the controls to demonstrate how a queue moves forward.</p><div class="staff-extra-actions"><button class="secondary-btn" id="startServing">Start serving</button></div><section class="staff-waiting-panel"><div class="section-heading"><div><h2>Live waiting queue</h2><p>Tokens waiting at Hanamkonda · updates with queue actions</p></div><span class="demo-tag">LIVE DEMO</span></div><div id="staffWaitingList" class="staff-waiting-list"></div></section></div>
+      </section>
+
+      <footer class="footer"><span>© 2026 QueueShare</span><span>Made for a more thoughtful public service experience <b>✦</b></span></footer>
+    </main>
+  </div>
+
+
+  <div class="modal-backdrop" id="serviceModal">
+    <div class="modal service-modal">
+      <button class="modal-close" id="closeServiceModal">×</button>
+      <div class="modal-symbol service-symbol">▤</div>
+      <div class="eyebrow">CHOOSE YOUR SERVICE</div>
+      <h2>What do you need help with?</h2>
+      <p class="modal-desc">Select the certificate or public service you want to apply for at this office.</p>
+      <form id="serviceForm">
+        <label class="service-select-label" for="serviceSelect">Service / certificate</label>
+        <select id="serviceSelect" required>
+          <option value="">Choose a service</option>
+          <option value="Aadhaar Services">Aadhaar Services</option>
+          <option value="Income Certificate">Income Certificate</option>
+          <option value="Caste Certificate">Caste Certificate</option>
+          <option value="Residence Certificate">Residence Certificate</option>
+          <option value="Birth Certificate">Birth Certificate</option>
+          <option value="Death Certificate">Death Certificate</option>
+          <option value="Government Scheme Application">Government Scheme Application</option>
+          <option value="Ration Card Services">Ration Card Services</option>
+          <option value="Other Public Service">Other Public Service</option>
+        </select>
+        <label class="service-select-label" for="serviceNote">Additional details <span>(optional)</span></label>
+        <input id="serviceNote" maxlength="100" placeholder="e.g. new application or correction" />
+        <button class="primary-btn full-btn service-continue" type="submit">Continue to token <span>→</span></button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="tokenModal">
+    <div class="modal">
+      <button class="modal-close" id="closeModal">×</button>
+      <div class="modal-symbol">✓</div><div class="eyebrow">TOKEN CONFIRMED</div><h2>Your place is in line.</h2><p class="modal-desc">Your digital token is ready. Keep an eye on your queue status.</p>
+      <div class="digital-ticket"><div><span>YOUR TOKEN NUMBER</span><strong id="modalToken">Q128</strong></div><div class="ticket-details"><span id="modalOffice">MeeSeva Center</span><span id="modalWait">~35 min wait</span></div><div class="ticket-dash"></div><div class="ticket-status"><span>Queue status</span><strong id="modalPeople">5 people ahead</strong></div></div>
+      <button class="primary-btn full-btn" id="modalDone">View my tokens</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="local-auth.js"></script>
+</body>
+</html>
